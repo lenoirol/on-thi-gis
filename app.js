@@ -53,8 +53,9 @@ function record(id,ok){const r=P.q[id]||[0,0,0,0,0];P.q[id]=[nextBox(r,ok),Date.
 function merge(o){let newer=false;const z=Math.max(P.z||0,o.z||0);if((P.z||0)>(o.z||0))newer=true;P.z=z;
  for(const k of 'qcbr'){const a=P[k],b=o[k]||{};for(const i in b)if(!a[i]||b[i][1]>a[i][1])a[i]=b[i];for(const i in a){if(a[i][1]<=z)delete a[i];else if(!b[i]||a[i][1]>b[i][1])newer=true}}
  if((o.lt||0)>(P.lt||0)){P.last=o.last;P.lt=o.lt}else if((P.lt||0)>(o.lt||0))newer=true;return newer}
-// Hai tab cùng mở: tab này nhận phần mới của tab kia
-addEventListener('storage',e=>{if(e.key==='gis.tien-do'&&e.newValue)try{merge(JSON.parse(e.newValue))}catch{}});
+// Hai tab cùng mở: tab này nhận phần mới của tab kia, kể cả bài đang làm và lượt thẻ
+addEventListener('storage',e=>{if(e.key==='gis.tien-do'&&e.newValue)try{merge(JSON.parse(e.newValue))}catch{}
+ const h=location.hash.slice(1);if(e.key==='gis.bai'){S=read('gis.bai');if(/^(lam-bai|ban-do|trac-nghiem|)$/.test(h)){if(dlg.open)dlg.close();render(true)}}if(e.key==='gis.the'){F=read('gis.the');if(h==='the-nho')render(true)}});
 let doc=null,ready=false,busy=false,again=false,tm=0,sync='';
 function push(){if(!doc||!ready)return;clearTimeout(tm);tm=setTimeout(async()=>{if(busy){again=true;return}busy=true;try{await doc.set({j:JSON.stringify(P)});setSync('Tiến độ đã lưu vào tài khoản của bạn, mở máy khác vẫn thấy.')}catch{setSync('Chưa đồng bộ được. Tiến độ vẫn lưu trên máy này.')}busy=false;if(again){again=false;push()}},2500)}
 function setSync(s){sync=s;const e=$('#sync');if(e)e.textContent=s}
@@ -64,7 +65,7 @@ function setSync(s){sync=s;const e=$('#sync');if(e)e.textContent=s}
 
 /* ---------- điều hướng ---------- */
 const NAV=[['ban-do','Lộ trình','map'],['ly-thuyet','Lý thuyết','book'],['trac-nghiem','Trắc nghiệm','quiz'],['the-nho','Thẻ nhớ','card'],['so-on','Sổ ôn','note']];
-let hide=false,setup={c:[1],b:'',w:'all',n:20,o:'seq',...read('gis.chon')},exam={c:[],n:40,m:1,...read('gis.chon-thi')},fsel=read('gis.chon-the')||0,term='';
+let hide=false,openDet=false,setup={c:[1],b:'',w:'all',n:20,o:'seq',...read('gis.chon')},exam={c:[],n:40,m:1,...read('gis.chon-thi')},fsel=read('gis.chon-the')||0,term='';
 const go=h=>{if(location.hash==='#'+h)render();else location.hash=h};
 const VIEWS={'trac-nghiem':()=>vSetup(),'thi-thu':()=>vExam(),'lam-bai':()=>vSession(),'the-nho':()=>vCards(),'so-on':()=>vNotes(),'tim':()=>vFind(),'ban-do':()=>vHome(),'meo-thi':()=>vTips(),'ly-thuyet':()=>vChaps()};
 let lastH='';
@@ -78,7 +79,7 @@ function render(keep){let h=location.hash.slice(1),m;const y=scrollY;clearInterv
  if(m=h.match(CH))theory(+m[1],+m[2]||0);else VIEWS[h]();
  const same=lastH===h;lastH=h;if(keep!==true&&!same)enter(h);
  if(keep===true)scrollTo(0,y);else{scrollTo(0,0);const e=M.querySelector('h1');if(e){e.tabIndex=-1;e.focus({preventScroll:true})}}}
-addEventListener('hashchange',()=>render());
+addEventListener('hashchange',()=>{if(dlg.open)dlg.close();render()});
 
 /* ---------- trang chủ ---------- */
 const stat=c=>{const a=c?cq(c):Q;let ok=0,no=0;for(const q of a){const r=P.q[q.id];if(r)r[4]?ok++:no++}return{n:a.length,ok,no,done:ok+no}};
@@ -88,12 +89,12 @@ function vHome(){const all=stat(),dq=dueQ().length,dc=dueC().length;
  const open=S&&!S.done&&S.ids.length,left=open?S.ids.length-Object.keys(S.a).length:0;
  const nc=dc||C.filter(c=>!P.c[c.id]).length,nw=Q.length-all.done,li=(n,t,d,at)=>`<${at} class="tk"><b>${n}</b><span><strong>${t}</strong>${d}</span></${at.split(' ')[0]}>`;
  M.innerHTML=`<div id="hero"><div class="w"><div><h1>Lộ trình ôn 8 chương</h1><p class="lead" style="margin-bottom:0">${all.done?`Đã làm ${num(all.done)}/${Q.length} câu, đang nắm đúng ${num(all.ok)} câu.`:'Mỗi chương một màu. Chọn một chặng để bắt đầu.'}</p></div>
- <div class="row">${open?`<a class="b b1" href="#lam-bai">Làm tiếp, còn ${left} câu</a>`:S?.done&&S.kind==='exam'&&!S.seen?`<a class="b b1" href="#lam-bai">Xem kết quả thi</a>`:`<a class="b b1" href="#chuong-${cur}">Học chương ${cur}</a>`}<a class="b b2" href="#thi-thu">Thi thử</a></div></div></div>
+ <div class="row">${open?`<a class="b b1" href="#lam-bai"${left?'':' data-a="finish"'}>${left?`Làm tiếp, còn ${left} câu`:S.kind==='exam'?'Nộp bài thi đang làm':'Xem kết quả bài vừa làm'}</a>`:S?.done&&S.kind==='exam'&&!S.seen?`<a class="b b1" href="#lam-bai">Xem kết quả thi</a>`:`<a class="b b1" href="#chuong-${cur}">Học chương ${cur}</a>`}<a class="b b2" href="#thi-thu">Thi thử</a></div></div></div>
  <div id="map" role="navigation" aria-label="Lộ trình 8 chương"><canvas></canvas><svg class="rt" aria-hidden="true"></svg>${[1,2,3,4,5,6,7,8].map(c=>{const s=stat(c);return`<a class="st k${c}${c===cur?' now':''}" href="#chuong-${c}" style="--v:${s.ok/s.n*100}"><i>${c}</i><span>${SHORT[c]}<small>${s.done?`đúng ${s.ok}/${s.n} câu`:`${s.n} câu`}</small></span></a>`}).join('')}</div>
  <div class="w"><section class="bl nar"><h2>Hôm nay</h2><div class="tks">
  ${dq?li(dq,'Ôn câu cũ','Câu sai và câu sắp quên','button data-a="due"'):''}
  ${nc?li(nc,'Lật thẻ nhớ',dc?'Đã đến lúc lật lại':'Mỗi ngày 15 thẻ là vừa','a href="#the-nho"'):''}
- ${nw?li(nw,'Làm 20 câu mới','Số câu chưa làm lần nào','button data-a="fresh"'):''}
+ ${nw?li(nw,`Làm ${Math.min(20,nw)} câu mới`,'Số câu chưa làm lần nào','button data-a="fresh"'):''}
  ${li('?','Mẹo thi','Xem lúc sát giờ thi','a href="#meo-thi"')}</div></section>
  <section class="bl nar">${more('Cách học một chương','<ol><li><b>Đọc từng mục.</b> Mỗi màn hình chỉ có một ý.</li><li><b>Che từ khóa</b> rồi tự nhớ lại.</li><li><b>Làm vài câu của mục đó.</b> Câu sai quay lại ngay, câu đúng quay lại sau 3, 7, 16 ngày.</li></ol>')}
  ${more('Đáp án lấy từ đâu','<p>Claude tự giải dựa trên giáo trình "GIS – Hệ thống thông tin địa lý" (ĐH Thủ Dầu Một, 2018). Câu có nhãn "Ngoài giáo trình" dựa vào kiến thức chung.</p>')}
@@ -131,7 +132,7 @@ function theory(c,k){if(P.last!==c){P.last=c;P.lt=Date.now();save()}const t=T[c-
   b=`${top(name,`<span class="mute">Mục ${k}/${n}</span>`)}<div class="seg" aria-hidden="true">${t.s.map((_,i)=>`<i class="${i<k?'on':''}"></i>`).join('')}</div>
   <h1 class="h1s">${s.t}</h1><p class="gist">${esc(s.e)}</p>
   ${s.m?`<div class="mem"><b>Mẹo nhớ</b><p>${esc(s.m)}</p></div>`:''}${s.f}
-  ${more('Chi tiết cần biết khi thi',`<button class="chip" data-a="hide" aria-pressed="${hide}">Che từ khóa để tự nhớ</button><div class="dt">${k===1&&t.i?t.i:''}${s.h}</div>${s.p?`<p class="mute sm">Giáo trình ${s.p}</p>`:''}`,'det',hide)}
+  ${more('Chi tiết cần biết khi thi',`<button class="chip" data-a="hide" aria-pressed="${hide}">Che từ khóa để tự nhớ</button><div class="dt">${k===1&&t.i?t.i:''}${s.h}</div>${s.p?`<p class="mute sm">Giáo trình ${s.p}</p>`:''}`,'det',hide||openDet)}
   ${q?`<button class="b b2" data-a="secq" data-c="${c}" data-i="${k-1}">Thử ${q>10?`10 trong ${q}`:q} câu của mục này</button>`:''}
   <div class="act"><a class="b b2" href="#chuong-${c}${k>1?'-'+(k-1):''}">${k>1?'Mục trước':'Danh sách'}</a><button class="b b1 nx" data-a="nextsec" data-c="${c}" data-i="${k-1}">${k<n?'Đã hiểu, mục tiếp':'Đã hiểu, sang kiểm tra'}</button></div>`}
  else{const qs=chQ(c),m=qs.length,todo=qs.filter(q=>!P.q[q.id]).length,cn=C.filter(x=>x.c===c).length;
@@ -139,7 +140,7 @@ function theory(c,k){if(P.last!==c){P.last=c;P.lt=Date.now();save()}const t=T[c-
   <div class="tks"><button class="tk" data-a="${todo&&todo<m?'chnew':'ch'}" data-c="${c}"><b>${todo||m}</b><span><strong>${todo&&todo<m?'Làm câu còn lại':todo?'Làm trắc nghiệm':'Làm lại cả chương'}</strong>${todo&&todo<m?`Đã làm ${m-todo}/${m} câu`:'Có giải thích từng câu'}</span></button>
   ${cn?`<button class="tk" data-a="cards" data-c="${c}"><b>${cn}</b><span><strong>Lật thẻ nhớ</strong>Tự nhớ lại ý chính</span></button>`:''}</div>
   <div class="act"><a class="b b2" href="#chuong-${c}-${n}">Mục trước</a>${c<9?`<a class="b b1 nx" href="#chuong-${c+1}">${c<8?'Sang chương '+(c+1):'Phần ngoài sách'}</a>`:''}</div>`}
- M.innerHTML=`<div class="w pg k${c} th"><article class="st1${hide?' hide':''}">${b}</article></div>`;labelCells(M);if(hide)maskKeys();labs()}
+ M.innerHTML=`<div class="w pg k${c} th"><article class="st1${hide?' hide':''}">${b}</article></div>`;openDet=false;labelCells(M);if(hide)maskKeys();labs()}
 const chQ=c=>c<9?cq(c):Q.filter(q=>q.p==='*');
 const maskKeys=()=>M.querySelectorAll('.dt b,.mem p').forEach(b=>{b.tabIndex=0;b.setAttribute('role','button');b.setAttribute('aria-label','Từ khóa đang che, bấm để xem')});
 
@@ -215,7 +216,7 @@ const saveBtn=(q,c='')=>{const on=!!P.b[q.id]?.[0];return`<button class="ib ${c}
 let tick=0;
 const left=()=>Math.max(0,Math.ceil((S.end-Date.now())/1000)), mmss=s=>`${Math.floor(s/60)}:${String(s%60).padStart(2,'0')}`;
 function palette(){const ex=S.kind==='exam';return S.ids.map((id,i)=>{const a=S.a[id],q=byId[id];return`<button data-a="goto" data-i="${i}" class="${a?ex?'d':a===q.a?'g':'r':''}"${i===S.i?' aria-current="true"':''} aria-label="Câu ${i+1}${a?ex?', đã chọn':a===q.a?', đúng':', sai':', chưa làm'}">${i+1}</button>`}).join('')}
-function vSession(){if(!S||!S.ids?.length||!S.ids.every(i=>byId[i]))return go('trac-nghiem');if(S.done)return vResult();
+function vSession(){if(!S||!S.ids?.length||!S.ids.every(i=>byId[i]))return location.replace('#trac-nghiem');if(S.done)return vResult();
  const id=S.ids[S.i],q=byId[id],a=S.a[id],ex=S.kind==='exam',n=S.ids.length,done=Object.keys(S.a).length;
  M.innerHTML=`<div class="w quiz k${q.c}"><div><div class="qh"><span><b>Câu ${S.i+1}</b>/${n}<span class="ct">${SHORT[q.c]}</span></span>${S.end?`<span class="tm" id="tm" role="timer">${mmss(left())}</span>`:''}${saveBtn(q)}<button class="ib only" data-a="pal" aria-label="Danh sách câu">${svg('list')}</button></div><div class="bar" role="progressbar" aria-label="Đã làm" aria-valuemin="0" aria-valuemax="${n}" aria-valuenow="${done}"><i style="width:${done/n*100}%"></i></div>
  <h1 class="qt">${esc(q.t)}</h1>${opts(q,a,!!a,ex)}${a&&!ex?explain(q,a):''}
@@ -224,12 +225,12 @@ function vSession(){if(!S||!S.ids?.length||!S.ids.every(i=>byId[i]))return go('t
  <aside class="pal"><h3 style="margin-bottom:10px">${esc(S.title)}</h3><div class="gr">${palette()}</div><button class="b b2" style="margin-top:16px" data-a="finish">${ex?'Nộp bài':'Kết thúc bài'}</button></aside></div>`;
  const cur=M.querySelector('.gr [aria-current]'),gr=M.querySelector('.gr');if(cur&&gr)gr.scrollTop=cur.offsetTop-gr.offsetTop-100;
  clearInterval(tick);if(S.end)tick=setInterval(()=>{const l=left(),e=$('#tm');if(e)e.textContent=mmss(l);if(!l)submit()},500)}
-function answer(k){const id=S.ids[S.i],ex=S.kind==='exam';if(!ex&&S.a[id])return;const y=scrollY;if(ex&&S.a[id]===k)delete S.a[id];else S.a[id]=k;saveS();const bar0=M.querySelector('.bar i').getBoundingClientRect().width+'px';if(!ex)record(id,k===byId[id].a);sfx(ex?'tap':k===byId[id].a?'ok':'no');vSession();scrollTo(0,y);grow(M.querySelector('.bar i'),bar0);if(!ex){
+function answer(k){if(S.end&&!left())return submit();const id=S.ids[S.i],ex=S.kind==='exam';if(!ex&&S.a[id])return;const y=scrollY;if(ex&&S.a[id]===k)delete S.a[id];else S.a[id]=k;saveS();const bar0=M.querySelector('.bar i').getBoundingClientRect().width+'px';if(!ex)record(id,k===byId[id].a);sfx(ex?'tap':k===byId[id].a?'ok':'no');vSession();scrollTo(0,y);grow(M.querySelector('.bar i'),bar0);if(!ex){
  const g=M.querySelector('.op.good'),w=M.querySelector('.op.bad');if(w)anim(w,[{translate:'0'},{translate:'-7px'},{translate:'6px'},{translate:'-4px'},{translate:'0'}],320,{easing:'ease-out'});anim(g,[{scale:1},{scale:1.018},{scale:1}],320,{delay:w?160:0});anim(g.querySelector('b'),[{scale:.6},{scale:1.2,offset:.6},{scale:1}],340,{delay:w?160:0});rise(M.querySelector('.ex').children,10,40,w?160:60);
  const e=M.querySelector('.ex'),r=e.getBoundingClientRect(),room=innerHeight-(innerWidth<900?90:20);if(r.top+130>room)scrollBy({top:Math.min(r.top+190-room,M.querySelector('.op').getBoundingClientRect().top-80>0?r.top+190-room:0),behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'});M.querySelector('.nx').focus({preventScroll:true})}else M.querySelector(`[data-k="${k}"]`).focus({preventScroll:true})}
 function step(d){const i=S.i+d;if(i<0||i>=S.ids.length)return;S.i=i;saveS();render();slide(d)}
 function expire(){if(S&&!S.done&&S.end&&Date.now()>=S.end){close();toast('Hết giờ, bài thi đã tự nộp')}}
-function close(){S.done=true;S.used=Math.round((Math.min(Date.now(),S.end||Infinity)-S.t0)/1000);if(S.kind==='exam')for(const id in S.a)record(id,S.a[id]===byId[id].a);saveS()}
+function close(){S.done=true;S.used=Math.round((Math.min(Date.now(),S.end||Infinity)-S.t0)/1000);saveS();if(S.kind==='exam')for(const id in S.a)record(id,S.a[id]===byId[id].a)}
 function submit(){clearInterval(tick);if(!S.done)close();sfx('done');$('#dlg').close();lastH='';go('lam-bai')}
 function finish(){const n=S.ids.length-Object.keys(S.a).length,ex=S.kind==='exam';if(n)ask(ex?'Nộp bài?':'Kết thúc bài?',ex?`Còn ${n} câu chưa chọn. Câu bỏ trống tính là sai.`:`Còn ${n} câu chưa làm. Kết quả chỉ tính các câu đã làm.`,ex?'Nộp bài':'Kết thúc bài',submit);else submit()}
 const qRow=(q,a,l,c)=>`<details class="q k${q.c}" data-q="${q.id}"${a!==undefined?` data-s="${a}"`:''}><summary><span style="color:var(--${c||'k'})">${l}</span><span>${esc(q.t)}</span></summary><div class="in"></div></details>`;
@@ -268,7 +269,7 @@ function vNotes(){const bad=Q.filter(q=>P.q[q.id]&&!P.q[q.id][4]),mk=Q.filter(q=
 const strip=h=>h.replace(/<svg.*?<\/svg>/gs,' ').replace(/<[^>]+>/g,' ').replace(/&nbsp;/g,' ').replace(/\s+/g,' ');
 let idx=null;
 function vFind(){M.innerHTML=`<div class="w pg"><h1>Tìm kiếm</h1><label class="sm" style="display:block;margin:16px 0 24px;max-width:640px">Gõ từ khóa, có dấu hay không dấu đều được<input class="inp" id="find" type="search" value="${esc(term)}" placeholder="Ví dụ: vn2000, buffer, cay tu phan" autocomplete="off" enterkeyhint="search"></label><div id="out" aria-live="polite"></div></div>`;
- idx??={q:Q.map(q=>fold([q.t,...q.o,q.w,q.k].join(' '))),c:C.map(c=>fold(c.f+' '+c.k)),t:T.flatMap(t=>t.s.map((s,i)=>({t,s,i,x:fold(s.t+' '+s.e+' '+s.m+' '+strip(s.h))})))};
+ idx??={q:Q.map(q=>fold([q.t,...q.o,q.w,q.k].join(' '))),c:C.map(c=>fold(c.f+' '+c.k)),t:T.flatMap(t=>t.s.map((s,i)=>({t,s,i,x:fold(s.t+' '+s.e+' '+(s.m||'')+' '+strip((i?'':t.i||'')+s.h))})))};
  const i=$('#find');i.addEventListener('input',()=>{term=i.value;found()});found();if(innerWidth>899)i.focus()}
 function found(){const w=fold(term).split(/\s+/).filter(Boolean),o=$('#out'),hit=s=>w.every(x=>s.includes(x));if(fold(term).trim().length<2)return o.innerHTML='<p class="mute">Kết quả gồm lý thuyết, thẻ nhớ và câu trắc nghiệm.</p>';
  const t=idx.t.filter(e=>hit(e.x)),c=C.filter((_,i)=>hit(idx.c[i])),q=Q.filter((_,i)=>hit(idx.q[i]));
@@ -282,17 +283,18 @@ function mark(id){const on=P.b[id]?.[0]?0:1;P.b[id]=[on,Date.now()];save();toast
 const chT=c=>c<9?`Chương ${c}: ${SHORT[c]}`:'Câu ngoài giáo trình';
 const ACT={
  due:()=>begin(shuffle(dueQ()).slice(0,40).map(q=>q.id),'Ôn lại câu cũ'),
- fresh:()=>{const a=Q.filter(q=>!P.q[q.id]),c=a.filter(q=>q.c===(P.last||1));begin((c.length>=20?c:[...c,...a.filter(q=>!c.includes(q))]).slice(0,20).map(q=>q.id),'20 câu mới')},
+ fresh:()=>{const a=Q.filter(q=>!P.q[q.id]),c=a.filter(q=>q.c===(P.last||1)),ids=[...c,...a.filter(q=>!c.includes(q))].slice(0,20).map(q=>q.id);begin(ids,`${ids.length} câu mới`)},
  ch:e=>{const c=+e.dataset.c;begin(chQ(c).map(q=>q.id),chT(c))},
  chnew:e=>{const c=+e.dataset.c;begin(chQ(c).filter(q=>!P.q[q.id]).map(q=>q.id),chT(c)+', câu chưa làm')},
  cards:e=>{fsel=+e.dataset.c;write('gis.chon-the',fsel);go('the-nho')},
  nums:()=>begin(NUM.map(x=>x[0]),'Câu có số'),
- sec:e=>go(`chuong-${e.dataset.c}-${+e.dataset.i+1}`),
+ // mở sẵn phần chi tiết, vì ý cần đọc lại thường nằm trong đó
+ sec:e=>{openDet=true;go(`chuong-${e.dataset.c}-${+e.dataset.i+1}`)},
  snd:()=>{snd=!snd;try{localStorage.setItem('gis.tieng',snd?'1':'0')}catch{}sndBtn();sfx('ok');toast(snd?'Đã bật tiếng':'Đã tắt tiếng')},
  nall:()=>{nall=true;render(true)},
  secq:e=>{const c=+e.dataset.c,i=+e.dataset.i,a=secQ(c,i);begin([...a.filter(q=>!P.q[q.id]),...a.filter(q=>P.q[q.id])].slice(0,10).map(q=>q.id),T[c-1].s[i].t)},
  nextsec:e=>{const c=+e.dataset.c,i=+e.dataset.i;P.r[c+'-'+i]=[1,Date.now()];save();sfx('tap');go(`chuong-${c}-${i+2}`)},
- hide:e=>{hide=!hide;const a=M.querySelector('article');a.classList.toggle('hide',hide);e.setAttribute('aria-pressed',hide);if(hide){maskKeys();toast('Chạm vào ô đen để mở')}else M.querySelectorAll('.dt b,.mem p').forEach(b=>{b.classList.remove('on');b.removeAttribute('tabindex');b.removeAttribute('role');b.removeAttribute('aria-label')})},
+ hide:e=>{hide=!hide;const a=M.querySelector('article');a.classList.toggle('hide',hide);e.setAttribute('aria-pressed',hide);if(hide){maskKeys();toast('Chạm vào ô bị che để mở')}else M.querySelectorAll('.dt b,.mem p').forEach(b=>{b.classList.remove('on');b.removeAttribute('tabindex');b.removeAttribute('role');b.removeAttribute('aria-label')})},
  set:e=>{const {g,v}=e.dataset,tg=(a,n)=>!n?[]:a.includes(n)?a.filter(x=>x!==n):[...a,n].sort();
   if(g==='c')setup.c=tg(setup.c,+v);if(g==='b')setup.b=v;if(g==='w')setup.w=v;if(g==='n')setup.n=+v;if(g==='o')setup.o=v;if(g==='ec')exam.c=tg(exam.c,+v);if(g==='en')exam.n=+v;if(g==='em')exam.m=+v;if(g==='nt'){nt=v;nall=false}if(g==='tv')tv=v;if(g==='f'){fsel=+v;write('gis.chon-the',fsel)}
   write('gis.chon',setup);write('gis.chon-thi',exam);render(true);M.querySelector(`[data-g="${g}"][data-v="${v}"]`)?.focus({preventScroll:true})},
@@ -304,7 +306,7 @@ const ACT={
  redo:()=>begin(S.ids.filter(i=>S.a[i]!==byId[i].a&&(S.kind==='exam'||S.a[i])),'Làm lại câu sai'),
  list:()=>begin(Q.filter(q=>nt==='bad'?P.q[q.id]&&!P.q[q.id][4]:P.b[q.id]?.[0]).map(q=>q.id),nt==='bad'?'Câu đang sai':'Câu đã lưu'),
  flip:()=>{sfx('flip');F.back=!F.back;saveF();vCards();anim(M.querySelector('.fc'),[{transform:`perspective(1200px) rotateY(${F.back?-90:90}deg)`},{transform:'perspective(1200px) rotateY(0)'}],340);M.querySelector(F.back?'[data-a=fyes]':'.fc').focus({preventScroll:true})},fno:()=>grade(false),fyes:()=>grade(true),deal:()=>{deal();vCards()},dealall:()=>{deal(true);vCards()},
- reset:()=>ask('Xóa toàn bộ tiến độ?','Kết quả từng câu, thẻ nhớ và câu đã lưu sẽ mất, không khôi phục được.','Xóa tiến độ',()=>{P={...empty(),z:Date.now()};S=F=null;saveS();saveF();save();render();toast('Đã xóa tiến độ')}),
+ reset:()=>ask('Xóa toàn bộ tiến độ?','Kết quả từng câu, thẻ nhớ và câu đã lưu sẽ mất, không khôi phục được.','Xóa tiến độ',()=>{P={...empty(),z:Date.now(),lt:Date.now()};S=F=null;saveS();saveF();save();render();toast('Đã xóa tiến độ')}),
  yes:()=>{const f=yes;yes=null;dlg.close();f?.()},close:()=>dlg.close()};
 document.addEventListener('click',e=>{const k=e.target.closest('.hide .dt b,.hide .mem p');if(k){k.classList.toggle('on');k.setAttribute('aria-label',k.classList.contains('on')?k.textContent:'Từ khóa đang che, bấm để xem');return}
  const b=e.target.closest('[data-a]');if(b&&!b.disabled){if(b.tagName==='A')e.preventDefault();ACT[b.dataset.a](b)}else if(e.target===dlg)dlg.close()});
@@ -313,7 +315,7 @@ document.addEventListener('keydown',e=>{const t=e.target,h=location.hash.slice(1
  if(hide&&(e.key==='Enter'||e.key===' ')&&t.matches('.dt b,.mem p')){e.preventDefault();t.click();return}
  if(e.key==='/'){e.preventDefault();go('tim');return}
  if(h==='lam-bai'&&S&&!S.done){const k=e.key.toUpperCase(),i='1234'.indexOf(k),a=i>=0?'ABCD'[i]:k.length===1&&'ABCD'.includes(k)?k:'';if(a){e.preventDefault();answer(a)}else if(e.key==='ArrowRight')step(1);else if(e.key==='ArrowLeft')step(-1);else if(k==='S')mark(S.ids[S.i])}
- if(h==='the-nho'&&F&&F.ids[F.i]){if(e.key===' '){e.preventDefault();ACT.flip()}else if(F.back&&e.key==='1')grade(false);else if(F.back&&e.key==='2')grade(true)}});
+ if(h==='the-nho'&&F&&F.ids[F.i]){if(e.key===' '&&!t.matches('.chip,a')){e.preventDefault();ACT.flip()}else if(F.back&&e.key==='1')grade(false);else if(F.back&&e.key==='2')grade(true)}});
 const hot=window.claude?.hot;hot?.snapshot?.(()=>({P,S,F,term}));
 const boot=d=>{if(d?.P){merge(d.P);S??=d.S;F??=d.F;term=d.term||''}render()};
 hot?.ready?hot.ready(boot):boot(hot?.data);
